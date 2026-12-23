@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
+    <VideoView android:id="@+id/video" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_gravity="center" />
+    <TextView android:id="@+id/caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="28dp" android:layout_marginStart="40dp" android:layout_marginEnd="40dp" android:paddingStart="14dp" android:paddingEnd="14dp"
+        android:paddingTop="6dp" android:paddingBottom="6dp" android:background="#CC000000" android:gravity="center" android:textColor="#FFFFFF" android:visibility="gone" />
+    <FrameLayout android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#59000000">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="76dp" android:layout_marginTop="16dp" android:layout_marginStart="24dp" android:layout_marginEnd="24dp"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageButton android:id="@+id/back" android:layout_width="72dp" android:layout_height="72dp" android:background="@drawable/round_button" android:src="@drawable/ic_back" android:contentDescription="@string/back" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:orientation="vertical">
+                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/health" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" />
+            </LinearLayout>
+            <TextView android:id="@+id/cc" android:layout_width="wrap_content" android:layout_height="56dp" android:minWidth="96dp" android:background="@drawable/pill" android:gravity="center"
+                android:paddingStart="18dp" android:paddingEnd="18dp" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageButton android:id="@+id/rewind" android:layout_width="84dp" android:layout_height="84dp" android:background="@drawable/round_button" android:src="@drawable/ic_rewind" android:contentDescription="@string/rewind" />
+            <ImageButton android:id="@+id/play" android:layout_width="116dp" android:layout_height="116dp" android:layout_marginStart="34dp" android:layout_marginEnd="34dp" android:background="@drawable/round_button" android:src="@drawable/ic_pause" android:contentDescription="@string/play" />
+            <ImageButton android:id="@+id/next" android:layout_width="84dp" android:layout_height="84dp" android:background="@drawable/round_button" android:src="@drawable/ic_next" android:contentDescription="@string/next" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:layout_gravity="bottom" android:layout_marginStart="24dp" android:layout_marginEnd="24dp" android:layout_marginBottom="16dp"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <SeekBar android:id="@+id/seek" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:progressTint="#FF7A59" android:thumbTint="#FF7A59" android:progressBackgroundTint="#FFFFFF" android:contentDescription="@string/seek" />
+            <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="20dp" android:textColor="#FFFFFF" android:textSize="15sp" />
+            <ImageView android:layout_width="32dp" android:layout_height="32dp" android:src="@drawable/ic_volume" />
+            <SeekBar android:id="@+id/volume" android:layout_width="170dp" android:layout_height="match_parent" android:progressTint="#FFCB4D" android:thumbTint="#FFCB4D" android:progressBackgroundTint="#FFFFFF" android:contentDescription="@string/volume" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Puddlewink</string>
+    <string name="back">Back</string>
+    <string name="play">Play or pause</string>
+    <string name="rewind">Go back 10 seconds</string>
+    <string name="next">Next video</string>
+    <string name="seek">Position</string>
+    <string name="volume">Volume</string>
+    <color name="sun">#FFCB4D</color>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sun</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="PlayerTheme" parent="android:Theme.Material.NoActionBar.Fullscreen" />
+</resources>

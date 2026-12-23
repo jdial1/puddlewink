@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+android {
+    namespace 'app.puddlewink'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.puddlewink'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '1.1'
+    }
+}
