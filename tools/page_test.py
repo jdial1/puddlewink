@@ -16,7 +16,7 @@ with sync_playwright() as p:
     pg.get_by_label('Grown-ups').first.click()
     for k in PIN: pg.locator('.keys button', has_text=k).first.click()
     pg.get_by_role('button', name='Settings').click()
-    choices = pg.locator('section .seg button').all_inner_texts()
+    choices = pg.locator('section', has_text='Video time').locator('.seg').first.locator('button').all_inner_texts()
     limits = [int(c) for c in choices if c != 'Off']
     saved = []
     for m in limits:
