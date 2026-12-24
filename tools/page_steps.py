@@ -20,7 +20,8 @@ Each test starts with a new app at the home screen of the child, at 12:00. The s
 ["wait", 30]                 let this number of seconds go by.
 ["see", "text"] ["not see", "text"]       the text must be, or must not be, on the screen that is open.
 ["before", "text 1", "text 2"]            text 1 must be above or before text 2 on the screen. If a text is there more than one time, its last place counts.
-["saved", "limit", 30]       the saved setting must have this value. For a list, give the number of its items."""
+["saved", "limit", 30]       the saved setting must have this value. For a list, give the number of its items.
+["call", "file.js", "name", ["a", 2], 5]   call the exported function name of a file next to app.js with these arguments. The result must be equal to the last value. Use it only if the request names the file and the function, and only with results that follow from the request without doubt. A date is written as "date:2026-05-04T12:00:00"."""
 if __name__ == '__main__' and sys.argv[1:] == ['--help-model']: print(HELP); sys.exit()
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent.parent
@@ -111,6 +112,19 @@ def do(pg, step):
         v = pg.evaluate("JSON.parse(localStorage.settings ?? '{}')").get(args[0])
         if isinstance(v, list) and type(args[1]) is int: v = len(v)
         if v != args[1]: raise Wrong(f'the saved setting {args[0]} must be {json.dumps(args[1])}, but it is {json.dumps(v)}')
+    elif act == 'call':
+        file, name, values, want = str(args[0]).split('/')[-1], str(args[1]), args[2] if isinstance(args[2], list) else [args[2]], args[3]
+        r = pg.evaluate("""async ([file, name, values]) => {
+          let m; try { m = await import('/' + file); } catch (e) { return { miss: `the file ${file} does not load: ${e.message}` }; }
+          if (typeof m[name] !== 'function') return { miss: `${file} does not export a function ${name}` };
+          const real = v => typeof v === 'string' && v.startsWith('date:') ? new Date(v.slice(5)) : v;
+          try { return { value: JSON.parse(JSON.stringify((await m[name](...values.map(real))) ?? null)) }; } catch (e) { return { wrong: `the function stops with the error: ${e.message}` }; }
+        }""", [file, name, values])
+        if 'miss' in r: raise Miss(r['miss'])
+        call = f'{name}({", ".join(json.dumps(v, ensure_ascii=False) for v in values)})'
+        if 'wrong' in r: raise Wrong(f'{call}: {r["wrong"]}')
+        number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        if not (abs(r['value'] - want) < 1e-6 if number(want) and number(r['value']) else r['value'] == want): raise Wrong(f'{call} must give {json.dumps(want, ensure_ascii=False)}, but it gives {json.dumps(r["value"], ensure_ascii=False)[:300]}')
     else: raise Miss(f'the step "{act}" does not exist')
 
 def main():
