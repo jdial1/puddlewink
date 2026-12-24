@@ -312,7 +312,7 @@ function settingsTab() {
   return [
     el('section', {}, el('h2', { textContent: 'Video time' }),
       el('p', { textContent: !settings.limit ? 'There is no limit.' : !settings.deadline ? 'The time starts with the next video.' : minutes > 0 ? `${minutes} minutes are left.` : 'The time is over.' }),
-      el('div', { className: 'seg' }, ...[[0, 'Off'], [15, '15'], [30, '30'], [45, '45'], [60, '60']].map(([m, text]) =>
+      el('div', { className: 'seg' }, ...[[0, 'Off'], [15, '15'], [30, '30'], [45, '45'], [60, '60'], [90, '90']].map(([m, text]) =>
         el('button', { textContent: text, ariaLabel: m ? `${m} minutes` : 'Off', className: m === settings.limit ? 'on' : '', onclick: () => { settings.limit = m; settings.deadline = 0; save(); redraw(); } }))),
       settings.deadline ? el('div', { className: 'actions' }, button('Start the time again', () => { settings.deadline = 0; save(); redraw(); }, true)) : ''),
     el('section', {}, el('h2', { textContent: 'Keep my child in this app' }),
