@@ -1,7 +1,8 @@
 """Test the page in a muted headless browser, with a stand-in for the Android Host. Needs: pip install playwright"""
-import sys, pathlib, mimetypes; sys.stdout.reconfigure(encoding='utf-8')
+import re, sys, pathlib, mimetypes; sys.stdout.reconfigure(encoding='utf-8')
 from playwright.sync_api import sync_playwright
 W = pathlib.Path(__file__).resolve().parent.parent / 'app/src/main/assets/www'
+PIN = re.search(r"pin: '(\d{4})'", (W/'app.js').read_text(encoding='utf-8'))[1]  # the default PIN of the app
 HOST = """window.Host = new Proxy({ insets: () => '0,0', library: () => JSON.stringify({ shows: [{ id: 's1', name: 'Test show', videos: [
  { id: '11111111-1111-1111-1111-111111111111', title: 'Episode 1', duration: 600000, position: 0, size: 5e6 }] }] }), freeSpace: () => '32000000000',
  play: (ids, deadline) => { window.played = [ids, deadline]; } }, { get: (t, k) => t[k] ?? (() => {}) });"""
@@ -13,7 +14,7 @@ with sync_playwright() as p:
     errors = []; pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.add_init_script(HOST); pg.route('**/*', serve); pg.goto('https://app.test/'); pg.wait_for_timeout(1200)
     pg.get_by_label('Grown-ups').first.click()
-    for k in '2560': pg.locator('.keys button', has_text=k).first.click()
+    for k in PIN: pg.locator('.keys button', has_text=k).first.click()
     pg.get_by_role('button', name='Settings').click()
     choices = pg.locator('section .seg button').all_inner_texts()
     limits = [int(c) for c in choices if c != 'Off']
@@ -27,7 +28,7 @@ with sync_playwright() as p:
     minutes = pg.evaluate('Math.round((+played[1] - Date.now()) / 60000)')
     pg.goto('https://app.test/'); pg.wait_for_timeout(1200)  # open Settings again while the time runs
     pg.get_by_label('Grown-ups').first.click()
-    for k in '2560': pg.locator('.keys button', has_text=k).first.click()
+    for k in PIN: pg.locator('.keys button', has_text=k).first.click()
     pg.get_by_role('button', name='Settings').click(); pg.wait_for_timeout(300)
     left = pg.locator('section p', has_text='minutes are left').count()
     b.close()
