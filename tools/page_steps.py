@@ -7,8 +7,9 @@ Each test starts with a new app at the home screen of the child, at 12:00. The s
 ["show", "Pond"]             go to the home screen and open a show, as the child does. After it, the screen has only the videos of this show.
 ["manage", "Settings"]       go in as the parent and open a tab of Manage: "Shows", "Download" or "Settings", or a new tab from the task.
 ["manage show", "Pond"]      go in as the parent and open the episode list of a show. All episode rows are open.
+["remove", "Seen one"]       go in as the parent and remove this video, or this show with all its videos.
 ["home"]                     start the app again. It opens the home screen of the child. Saved settings and data stay. Use it after a change by the parent, to see what the child sees.
-["pin", "1111"]              open the PIN screen if it is not open, and type a PIN. The correct PIN opens Manage. A wrong PIN stays on the PIN screen.
+["pin", "correct"] ["pin", "wrong"]   open the PIN screen if it is not open, and type the correct PIN or a wrong PIN one time. The correct PIN opens Manage. A wrong PIN stays on the PIN screen.
 ["close pin"]                close the PIN screen.
 ["tap", "text"]              tap a button that has exactly this text or label. ["tap", "text", "Seen one"] taps the button in the row of this video. A button that asks for a second tap needs the step two times.
 ["play", "Fresh three"]      as the child, start this video.
@@ -17,8 +18,8 @@ Each test starts with a new app at the home screen of the child, at 12:00. The s
 ["clock", "22:00"]           set the time of day and start the app again. Use it before the other steps.
 ["wait", 30]                 let this number of seconds go by.
 ["see", "text"] ["not see", "text"]       the text must be, or must not be, on the screen that is open.
-["before", "text 1", "text 2"]            text 1 must be above or before text 2 on the screen.
-["saved", "limit", 30]       the saved setting must have this value."""
+["before", "text 1", "text 2"]            text 1 must be above or before text 2 on the screen. If a text is there more than one time, its last place counts.
+["saved", "limit", 30]       the saved setting must have this value. For a list, give the number of its items."""
 if __name__ == '__main__' and sys.argv[1:] == ['--help-model']: print(HELP); sys.exit()
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent.parent
@@ -56,7 +57,9 @@ def do(pg, step):
         tap(pg.get_by_role('button', name=tab, exact=True), f'tab {tab}')
     asleep = lambda: pg.locator('.sleep').count() > 0  # the child can open nothing now, and the next step can look at this screen
     def gate():
-        if not pg.locator('#gate').is_visible(): load(); tap(pg.get_by_label('Grown-ups').or_(pg.get_by_text('Grown-ups', exact=True)), 'button Grown-ups')
+        if pg.locator('#gate').is_visible(): return
+        if not pg.get_by_label('Grown-ups').or_(pg.get_by_text('Grown-ups', exact=True)).count(): load()  # a new start would clear what the app holds in memory
+        tap(pg.get_by_label('Grown-ups').or_(pg.get_by_text('Grown-ups', exact=True)), 'button Grown-ups')
     def show(name):
         if not pg.locator('.boat').count() or not pg.locator('.fleet').count(): load()
         if not asleep(): tap(pg.locator('.boat', has_text=name), f'boat {name}')
@@ -67,11 +70,18 @@ def do(pg, step):
     elif act == 'show': show(args[0])
     elif act == 'pin':
         gate()
-        for k in str(args[0]): tap(pg.locator('.keys button', has_text=k), f'key {k}')
-    elif act == 'close pin': tap(pg.locator('#gate button', has_text='Close'), 'button Close')
+        for k in {'correct': PIN, 'wrong': '1111' if PIN != '1111' else '2222'}.get(str(args[0]), str(args[0])): tap(pg.locator('.keys button', has_text=k), f'key {k}')
+        pg.clock.run_for(500)  # a person needs some time
+    elif act == 'close pin': tap(pg.locator('#gate button', has_text='Close'), 'button Close'); pg.clock.run_for(500)
     elif act == 'manage': parent(args[0] if args else 'Shows')
     elif act == 'manage show':
         parent('Shows'); tap(pg.locator('.line', has_text=args[0]).get_by_role('button', name='Open'), f'show {args[0]}'); pg.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    elif act == 'remove':
+        owner = pg.evaluate("t => lib.shows.find(s => s.name === t || s.videos.some(v => v.title === t))?.name", args[0])
+        if not owner: raise Miss(f'there is no show or video {args[0]}')
+        do(pg, ['manage show', owner])
+        for _ in 1, 2: do(pg, ['tap', 'Remove', 'Remove the show' if owner == args[0] else args[0]])
+        if pg.evaluate("t => lib.shows.some(s => s.name === t || s.videos.some(v => v.title === t))", args[0]): raise Wrong(f'"{args[0]}" is still there after two taps on Remove')
     elif act == 'tap':
         root = pg.locator('details, .line, .video', has_text=args[1]).first if len(args) > 1 else pg.locator('#gate') if pg.locator('#gate').is_visible() else pg
         opened = pg.evaluate("[...document.querySelectorAll('details')].map(d => d.open)")
@@ -94,10 +104,11 @@ def do(pg, step):
     elif act == 'not see':
         if flat(args[0]) in flat(screen()): raise Wrong(f'the screen must not show "{args[0]}"')
     elif act == 'before':
-        t = flat(screen()); a, b = t.find(flat(args[0])), t.find(flat(args[1]))
+        t = flat(screen()); a, b = t.rfind(flat(args[0])), t.rfind(flat(args[1]))  # the home screen shows a video in "Keep watching" and then the boats
         if a < 0 or b < 0 or a > b: raise Wrong(f'"{args[0]}" must come before "{args[1]}"')
     elif act == 'saved':
         v = pg.evaluate("JSON.parse(localStorage.settings ?? '{}')").get(args[0])
+        if isinstance(v, list) and type(args[1]) is int: v = len(v)
         if v != args[1]: raise Wrong(f'the saved setting {args[0]} must be {json.dumps(args[1])}, but it is {json.dumps(v)}')
     else: raise Miss(f'the step "{act}" does not exist')
 
@@ -118,7 +129,7 @@ def main():
             if errors: out |= dict(result='error', why='the page has an error: ' + errors[0][:300])
             if out['result'] != 'pass':
                 out['step'] = step
-                try: out['screen'] = ' | '.join(pg.locator('#view').inner_text(timeout=1000).split('\n'))[:900]
+                try: out['screen'] = ' | '.join(pg.locator('#gate' if pg.locator('#gate').is_visible() else '#view').inner_text(timeout=1000).split('\n'))[:900]
                 except Exception: out['screen'] = ''
             print(json.dumps(out, ensure_ascii=False), flush=True); ctx.close()
         b.close()
