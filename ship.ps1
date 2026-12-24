@@ -2,8 +2,10 @@
 #   .\ship.ps1 "What changed"            all steps
 #   .\ship.ps1 "What changed" -NoPush    no push
 #   .\ship.ps1 -CheckOnly                lint, test and build only
+#   .\ship.ps1 "What changed" -NoBump    keep the version
+# A change in app\ gets a new version: code + 1 and name + 0.1.
 # The script stops at the first step that fails. Nothing is committed before lint, test and build are good.
-param([string]$Message, [switch]$NoPush, [switch]$NoSend, [switch]$CheckOnly)
+param([string]$Message, [switch]$NoPush, [switch]$NoSend, [switch]$NoBump, [switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if (-not $Message -and -not $CheckOnly) { throw 'Give a commit message: .\ship.ps1 "What changed"' }
@@ -24,6 +26,19 @@ function Invoke-Step([string]$Name, [int]$Seconds, [string]$File, [string[]]$Arg
 # Android Gradle Plugin 8.7 needs JDK 17 to 23.
 $jdk = Get-ChildItem "$env:USERPROFILE\.jdks\jdk-21*" -Directory -ErrorAction Ignore | Select-Object -Last 1
 if ($jdk) { $env:JAVA_HOME = $jdk.FullName }
+
+# A second run after a failure does not increase the version again: it compares with the last commit.
+$gradle = 'app\build.gradle'; $code = { param($t) [int][regex]::Match($t, 'versionCode (\d+)').Groups[1].Value }
+$text = Get-Content $gradle -Raw
+if (-not $CheckOnly -and -not $NoBump -and (git status --porcelain -- app) -and (& $code $text) -eq (& $code ((git show HEAD:app/build.gradle) -join "`n"))) {
+  $old = [regex]::Match($text, "versionName '(\d+)\.(\d+)'").Groups; $new = "$($old[1].Value).$([int]$old[2].Value + 1)"
+  if ($old.Count -ne 3) { throw 'versionName is not in the form 1.2' }
+  $text = $text -replace 'versionCode \d+', "versionCode $((& $code $text) + 1)" -replace "versionName '[^']+'", "versionName '$new'"
+  [IO.File]::WriteAllText((Resolve-Path $gradle), $text)
+  $main = Resolve-Path 'app\src\main\java\app\puddlewink\MainActivity.java'
+  [IO.File]::WriteAllText($main, ([IO.File]::ReadAllText($main) -replace 'Puddlewink/[\d.]+ \(Android\)', "Puddlewink/$new (Android)"))
+  Write-Host "== Version $new" -ForegroundColor Cyan
+}
 
 foreach ($js in Get-ChildItem app\src\main\assets\www\*.js) {
   Get-Content $js -Raw | node --input-type=module --check -
@@ -55,7 +70,8 @@ if (-not $NoPush) {
 }
 
 if (-not $NoSend) {
+  $version = [regex]::Match((Get-Content $gradle -Raw), "versionName '([^']+)'").Groups[1].Value
   $send = "$env:USERPROFILE\orca-local\send-file.ps1"
-  if (Test-Path $send) { & $send -Path $apk.FullName -Name "puddlewink-$hash.apk" -Title "Puddlewink $hash" } else { Write-Host "No send script on this PC. APK: $apk" }
+  if (Test-Path $send) { & $send -Path $apk.FullName -Name "puddlewink-$version-$hash.apk" -Title "Puddlewink $version, $hash" } else { Write-Host "No send script on this PC. APK: $apk" }
 }
 Write-Host 'All steps are good.' -ForegroundColor Green

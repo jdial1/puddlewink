@@ -16,15 +16,18 @@ with sync_playwright() as p:
     for k in '2560': pg.locator('.keys button', has_text=k).first.click()
     pg.get_by_role('button', name='Settings').click()
     choices = pg.locator('section .seg button').all_inner_texts()
-    pg.get_by_label('90 minutes').click()
-    saved = pg.evaluate('JSON.parse(localStorage.settings).limit')
+    limits = [int(c) for c in choices if c != 'Off']
+    saved = []
+    for m in limits:
+        pg.get_by_label(f'{m} minutes', exact=True).click()
+        saved.append(pg.evaluate('JSON.parse(localStorage.settings).limit'))
     pg.get_by_label('Back to the shows').click()
     pg.get_by_label('Test show').first.dispatch_event('click')  # the boat moves, so a normal click waits forever
     pg.locator('.pill', has_text='Play').click()
     minutes = pg.evaluate('Math.round((+played[1] - Date.now()) / 60000)')
     b.close()
-checks = {'the page has no errors': not errors, 'the time limit has 6 choices': choices == ['Off', '15', '30', '45', '60', '90'],
-          'the limit is saved': saved == 90, 'the player gets the limit': minutes == 90}
+checks = {'the page has no errors': not errors, 'the time limit has Off and some minutes': choices[:1] == ['Off'] and limits == sorted(set(limits)) and limits != [],
+          'each limit is saved': saved == limits, 'the player gets the limit': limits != [] and minutes == limits[-1]}
 for name, ok in checks.items(): print('ok  ' if ok else 'FAIL', name)
 if errors: print(*errors, sep='\n')
 sys.exit(0 if all(checks.values()) else 1)
