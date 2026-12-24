@@ -25,9 +25,15 @@ with sync_playwright() as p:
     pg.get_by_label('Test show').first.dispatch_event('click')  # the boat moves, so a normal click waits forever
     pg.locator('.pill', has_text='Play').click()
     minutes = pg.evaluate('Math.round((+played[1] - Date.now()) / 60000)')
+    pg.goto('https://app.test/'); pg.wait_for_timeout(1200)  # open Settings again while the time runs
+    pg.get_by_label('Grown-ups').first.click()
+    for k in '2560': pg.locator('.keys button', has_text=k).first.click()
+    pg.get_by_role('button', name='Settings').click(); pg.wait_for_timeout(300)
+    left = pg.locator('section p', has_text='minutes are left').count()
     b.close()
 checks = {'the page has no errors': not errors, 'the time limit has Off and some minutes': choices[:1] == ['Off'] and limits == sorted(set(limits)) and limits != [],
-          'each limit is saved': saved == limits, 'the player gets the limit': limits != [] and minutes == limits[-1]}
+          'each limit is saved': saved == limits, 'the player gets the limit': limits != [] and minutes == limits[-1],
+          'Settings shows the time that is left': left == 1}
 for name, ok in checks.items(): print('ok  ' if ok else 'FAIL', name)
 if errors: print(*errors, sep='\n')
 sys.exit(0 if all(checks.values()) else 1)
