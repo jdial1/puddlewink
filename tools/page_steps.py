@@ -12,7 +12,7 @@ Each test starts with a new app at the home screen of the child, at 12:00. The s
 ["close pin"]                close the PIN screen.
 ["tap", "text"]              tap a button that has exactly this text or label. ["tap", "text", "Seen one"] taps the button in the row of this video. A button that asks for a second tap needs the step two times.
 ["play", "Fresh three"]      as the child, start this video.
-["check", "label"] ["uncheck", "label"]   change a checkbox.
+["check", "label"] ["uncheck", "label"]   change a checkbox. ["check", "label", "Seen one"] changes the checkbox with this label in the row of this video.
 ["type", "label", "text"]    write text into a field. A time is "19:00".
 ["clock", "22:00"]           set the time of day and start the app again. Use it before the other steps.
 ["wait", 30]                 let this number of seconds go by.
@@ -60,8 +60,9 @@ def do(pg, step):
     def show(name):
         if not pg.locator('.boat').count() or not pg.locator('.fleet').count(): load()
         if not asleep(): tap(pg.locator('.boat', has_text=name), f'boat {name}')
-    def field(label):
-        return one(pg.get_by_label(label, exact=True).or_(pg.get_by_label(label)), f'field with the label "{label}"')
+    def field(label, row=None):
+        root = one(pg.locator('details, .line, .video', has_text=row), f'row {row}') if row else pg
+        return one(root.get_by_label(label, exact=True).or_(root.get_by_label(label)), f'field with the label "{label}"' + (f' in the row {row}' if row else ''))
     if act == 'home': load()
     elif act == 'show': show(args[0])
     elif act == 'pin':
@@ -84,7 +85,7 @@ def do(pg, step):
             if not owner: raise Miss(f'there is no video {args[0]}')
             show(owner)
         if not asleep(): tap(pg.locator('.shelf .video', has_text=args[0]), f'video card {args[0]}')
-    elif act in ('check', 'uncheck'): field(args[0]).set_checked(act == 'check')
+    elif act in ('check', 'uncheck'): field(*args[:2]).set_checked(act == 'check')
     elif act == 'type': f = field(args[0]); f.fill(str(args[1])); f.dispatch_event('change')
     elif act == 'clock': h, m = map(int, args[0].split(':')); pg.clock.set_system_time(datetime.datetime(2026, 5, 4, h, m)); load()
     elif act == 'wait': pg.clock.run_for(int(float(args[0]) * 1000))
