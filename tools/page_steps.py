@@ -1,0 +1,102 @@
+"""Do simple test steps in the page, in a muted browser with fixed test data. python page_steps.py steps.json [project folder]
+The file holds a list of tests: [{"name": "...", "steps": [["tap", "Settings"], ["see", "PIN"]]}]. The result is one JSON line for each test.
+python page_steps.py --help-model shows the text that tells a model how to write the steps."""
+import sys, re, json, pathlib, mimetypes, datetime; sys.stdout.reconfigure(encoding='utf-8')
+HELP = """The test data: show "Alpha" with the videos "Seen one" (watched, 5 MB), "Half two" (started, 60 MB) and "Fresh three" (new, 20 MB), and show "Beta" with the video "Fresh four" (new, 20 MB). Each video is 10 minutes long.
+Each test starts with a new app at the home screen of the child, at 12:00. The steps:
+["show", "Alpha"]            open the screen of a show, as the child does. Only from the home screen.
+["manage", "Settings"]       go in as the parent and open a tab of Manage: "Shows", "Download" or "Settings", or a new tab from the task.
+["manage show", "Alpha"]     go in as the parent and open the episode list of a show. All episode rows are open.
+["home"]                     start the app again. It opens the home screen. Saved settings and data stay.
+["tap", "text"]              tap a button that has exactly this text or label. ["tap", "text", "Seen one"] taps the button in the row of this video.
+["play", "Fresh three"]      as the child, tap the card of this video on the screen that is open.
+["check", "label"] ["uncheck", "label"]   change a checkbox.
+["type", "label", "text"]    write text into a field. A time is "19:00".
+["clock", "22:00"]           set the time of day and start the app again. Use it before the other steps.
+["wait", 30]                 let this number of seconds go by.
+["see", "text"] ["not see", "text"]       the text must be, or must not be, on the screen that is open.
+["before", "text 1", "text 2"]            text 1 must be above or before text 2 on the screen.
+["saved", "limit", 30]       the saved setting must have this value."""
+if __name__ == '__main__' and sys.argv[1:] == ['--help-model']: print(HELP); sys.exit()
+from playwright.sync_api import sync_playwright
+ROOT = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent.parent
+W = ROOT / 'app/src/main/assets/www'; PIN = re.search(r"pin: '(\d{4})'", (W/'app.js').read_text(encoding='utf-8'))[1]
+HOST = """window.lib = JSON.parse(localStorage.lib ?? 'null') ?? { shows: [ { id: 's1', name: 'Alpha', videos: [
+ { id: 'v1', title: 'Seen one', duration: 600000, position: 600000, opened: true, size: 5e6 }, { id: 'v2', title: 'Half two', duration: 600000, position: 300000, opened: true, size: 6e7, played: 5 },
+ { id: 'v3', title: 'Fresh three', duration: 600000, position: 0, size: 2e7 }] }, { id: 's2', name: 'Beta', videos: [{ id: 'v4', title: 'Fresh four', duration: 600000, position: 0, size: 2e7 }] }] };
+const keep = () => { localStorage.lib = JSON.stringify(lib); };
+window.Host = new Proxy({ insets: () => '0,0', library: () => JSON.stringify(lib), freeSpace: () => '32000000000', play: () => {},
+ removeVideo: id => { for (const s of lib.shows) s.videos = s.videos.filter(v => v.id !== id); keep(); }, removeShow: id => { lib.shows = lib.shows.filter(s => s.id !== id); keep(); },
+ patchShow: (id, p) => { for (const s of lib.shows) if (s.id === id) Object.assign(s, JSON.parse(p)); keep(); },
+ patchVideo: (id, p) => { for (const s of lib.shows) for (const v of s.videos) if (v.id === id) Object.assign(v, JSON.parse(p)); keep(); } }, { get: (t, k) => t[k] ?? (() => {}) });"""
+class Miss(Exception): pass      # the step cannot be done, for example there is no such button
+class Wrong(Exception): pass     # the page shows something else than the test expects
+
+def serve(route):
+    p = route.request.url.split('/', 3)[3].split('?')[0] or 'index.html'; f = W/p
+    route.fulfill(body=f.read_bytes(), content_type=mimetypes.guess_type(p)[0] or 'text/plain') if f.is_file() else route.fulfill(status=404, body='')
+
+def do(pg, step):
+    act, args = str(step[0]).lower(), step[1:]
+    screen = lambda: pg.locator('#gate').inner_text() if pg.locator('#gate').is_visible() else pg.locator('#view').inner_text()
+    flat = lambda t: ' '.join(str(t).split()).lower()
+    def one(loc, what):
+        if not loc.count(): raise Miss(f'there is no {what}')
+        return loc.first
+    tap = lambda loc, what: one(loc, what).dispatch_event('click')
+    def load(): pg.goto('https://app.test/'); pg.wait_for_selector('#view > *')
+    def parent(tab):
+        load(); tap(pg.get_by_label('Grown-ups').or_(pg.get_by_text('Grown-ups', exact=True)), 'button Grown-ups')
+        for k in PIN: tap(pg.locator('.keys button', has_text=k), f'key {k}')
+        tap(pg.get_by_role('button', name=tab, exact=True), f'tab {tab}')
+    def field(label):
+        return one(pg.get_by_label(label, exact=True).or_(pg.get_by_label(label)), f'field with the label "{label}"')
+    if act == 'home': load()
+    elif act == 'show': tap(pg.locator('.boat', has_text=args[0]), f'boat {args[0]}')
+    elif act == 'manage': parent(args[0] if args else 'Shows')
+    elif act == 'manage show':
+        parent('Shows'); tap(pg.locator('.line', has_text=args[0]).get_by_role('button', name='Open'), f'show {args[0]}'); pg.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    elif act == 'tap':
+        root = pg.locator('details, .line, .video', has_text=args[1]).first if len(args) > 1 else pg.locator('#gate') if pg.locator('#gate').is_visible() else pg
+        opened = pg.evaluate("[...document.querySelectorAll('details')].map(d => d.open)")
+        tap(root.get_by_role('button', name=args[0], exact=True).or_(root.locator('button', has_text=re.compile(f'^\\s*{re.escape(args[0])}\\s*$'))), f'button "{args[0]}"')
+        if any(opened): pg.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    elif act == 'play': tap(pg.locator('.video', has_text=args[0]), f'video card {args[0]}')
+    elif act in ('check', 'uncheck'): field(args[0]).set_checked(act == 'check')
+    elif act == 'type': f = field(args[0]); f.fill(str(args[1])); f.dispatch_event('change')
+    elif act == 'clock': h, m = map(int, args[0].split(':')); pg.clock.set_system_time(datetime.datetime(2026, 5, 4, h, m)); load()
+    elif act == 'wait': pg.clock.run_for(int(float(args[0]) * 1000))
+    elif act == 'see':
+        if flat(args[0]) not in flat(screen()): raise Wrong(f'the screen must show "{args[0]}"')
+    elif act == 'not see':
+        if flat(args[0]) in flat(screen()): raise Wrong(f'the screen must not show "{args[0]}"')
+    elif act == 'before':
+        t = flat(screen()); a, b = t.find(flat(args[0])), t.find(flat(args[1]))
+        if a < 0 or b < 0 or a > b: raise Wrong(f'"{args[0]}" must come before "{args[1]}"')
+    elif act == 'saved':
+        v = pg.evaluate("JSON.parse(localStorage.settings ?? '{}')").get(args[0])
+        if v != args[1]: raise Wrong(f'the saved setting {args[0]} must be {json.dumps(args[1])}, but it is {json.dumps(v)}')
+    else: raise Miss(f'the step "{act}" does not exist')
+
+def main():
+    tests = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=['--mute-audio'])
+        for t in tests:
+            ctx = b.new_context(viewport={'width': 412, 'height': 915}); pg = ctx.new_page(); pg.set_default_timeout(4000); errors = []; pg.on('pageerror', lambda e: errors.append(str(e)))
+            pg.clock.install(time=datetime.datetime(2026, 5, 4, 12, 0)); pg.add_init_script(HOST); pg.route('**/*', serve); out = dict(name=t.get('name', ''), result='pass')
+            step = ['home']
+            try:
+                do(pg, step)
+                for step in t['steps']: do(pg, step)
+            except Miss as e: out |= dict(result='miss', why=str(e))
+            except Wrong as e: out |= dict(result='wrong', why=str(e))
+            except Exception as e: out |= dict(result='miss', why=str(e).split('Call log')[0].strip()[:200])
+            if errors: out |= dict(result='error', why='the page has an error: ' + errors[0][:300])
+            if out['result'] != 'pass':
+                out['step'] = step
+                try: out['screen'] = ' | '.join(pg.locator('#view').inner_text(timeout=1000).split('\n'))[:900]
+                except Exception: out['screen'] = ''
+            print(json.dumps(out, ensure_ascii=False), flush=True); ctx.close()
+        b.close()
+if __name__ == '__main__': main()
