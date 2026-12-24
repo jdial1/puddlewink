@@ -41,7 +41,9 @@ def serve(route):
 
 def do(pg, step):
     act, args = str(step[0]).lower(), step[1:]
-    screen = lambda: pg.locator('#gate').inner_text() if pg.locator('#gate').is_visible() else pg.locator('#view').inner_text()
+    def screen():  # the text, and also the values in the fields
+        root = pg.locator('#gate') if pg.locator('#gate').is_visible() else pg.locator('#view')
+        return root.inner_text() + '\n' + '\n'.join(root.locator('input:not([type=checkbox]), textarea').evaluate_all('all => all.map(e => e.value)'))
     flat = lambda t: ' '.join(str(t).split()).lower()
     def one(loc, what):
         if not loc.count(): raise Miss(f'there is no {what}')
