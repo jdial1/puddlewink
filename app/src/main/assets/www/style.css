@@ -36,7 +36,7 @@ svg { display: block; }
 .fleet { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 26px 30px; max-width: 1150px; margin: 0 auto; }
 .boat { display: block; width: 100%; max-width: 380px; margin: 0 auto; transform-origin: 50% 100%; text-align: center; }
 .sail { position: relative; width: 78%; margin: 0 auto; aspect-ratio: 16 / 10; border: 6px solid var(--card); border-radius: 22px 22px 6px 6px; overflow: hidden; background: var(--boat); }
-.sail img, .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sail img, .shot img, .arts img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hull { display: flex; align-items: center; justify-content: center; min-height: 68px; padding: 6px 17%; background: var(--boat); color: #fff; clip-path: polygon(0 0, 100% 0, 84% 100%, 16% 100%);
   font-weight: 800; font-size: 23px; line-height: 1.02; }
 .hull span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

@@ -77,6 +77,15 @@ function videoCard(s, v, detail = '') {
     el('p', { textContent: v.title }), text ? el('small', { textContent: text }) : '');
 }
 
+// The boat shows the picture of the first episode, unless the parent selected a drawing.
+const firstPicture = s => picture([...s.videos].sort(byTitle).find(v => v.picture));
+function boatArt(s) {
+  const drawing = drawArt(symbolFor(s, shows.indexOf(s))), [shot] = s.art ? [] : firstPicture(s);
+  if (!shot) return drawing;
+  shot.onerror = () => shot.replaceWith(drawing);
+  return shot;
+}
+
 // This boat opens a different app, so it uses a plain symbol and the app name.
 const pbsBoat = () => el('button', { className: 'boat', style: '--boat:#2b6f78', ariaLabel: 'Open the PBS KIDS Video app', onclick: () => Host.openPbsKids() },
   el('div', { className: 'sail' }, drawArt('kite')), el('div', { className: 'hull' }, el('span', { textContent: 'PBS KIDS app' })));
@@ -94,7 +103,7 @@ function home() {
     el('div', { className: 'fleet' }, ...full.map(s => {
       const fresh = s.videos.filter(isNew).length;
       return el('button', { className: 'boat', style: `--boat:${color(s)}`, ariaLabel: fresh ? `${s.name}, ${fresh} new` : s.name, onclick: () => go('show', { id: s.id }) },
-        el('div', { className: 'sail' }, drawArt(symbolFor(s, shows.indexOf(s))), fresh ? el('span', { className: 'tag new', textContent: `${fresh} new` }) : ''),
+        el('div', { className: 'sail' }, boatArt(s), fresh ? el('span', { className: 'tag new', textContent: `${fresh} new` }) : ''),
         el('div', { className: 'hull' }, el('span', { textContent: s.name })));
     }), ...(settings.pbsBoat ? [pbsBoat()] : []))];
 }
@@ -194,6 +203,9 @@ function showsTab() {
   ];
 }
 
+const artButton = (s, art, ariaLabel, on, content) => el('button', { style: `--boat:${color(s)}`, className: on ? 'on' : '', ariaLabel,
+  onclick: () => { Host.patchShow(s.id, JSON.stringify({ art })); readLibrary(); redraw(); } }, content);
+
 function manageShow() {
   const s = shows.find(x => x.id === view.id), videos = [...s.videos].sort(byTitle);
   const setAll = patch => { for (const v of videos) Host.patchVideo(v.id, JSON.stringify(patch(v))); readLibrary(); redraw(); };
@@ -203,7 +215,8 @@ function manageShow() {
     el('div', { className: 'bar' }, el('button', { className: 'round', ariaLabel: 'Back to Manage', onclick: () => go('manage') }, icon('back')), el('h1', { textContent: s.name })),
     el('p', { className: 'note', id: 'work-note', textContent: workNote }),
     el('section', {}, el('h2', { textContent: 'Show picture' }),
-      el('div', { className: 'arts' }, ...NAMES.map(n => el('button', { style: `--boat:${color(s)}`, className: n === symbolFor(s, shows.indexOf(s)) ? 'on' : '', ariaLabel: n, onclick: () => { Host.patchShow(s.id, JSON.stringify({ art: n })); readLibrary(); redraw(); } }, drawArt(n))))),
+      el('div', { className: 'arts' }, ...(firstPicture(s).length ? [artButton(s, '', 'Picture of the first episode', !s.art, firstPicture(s)[0])] : []),
+        ...NAMES.map(n => artButton(s, n, n, s.art ? n === s.art : !firstPicture(s).length && n === symbolFor(s, shows.indexOf(s)), drawArt(n))))),
     el('section', {}, el('h2', { textContent: 'Episode pictures' }),
       el('label', {}, 'Take the picture at this second. Use a later second to skip the intro.', frame),
       el('div', { className: 'actions' }, button('Make new pictures', () => Host.newPictures(s.id, Math.max(0, Math.round(+frame.value))), true))),
