@@ -3,6 +3,7 @@ The file holds a list of tests: [{"name": "...", "steps": [["tap", "Settings"], 
 python page_steps.py --help-model shows the text that tells a model how to write the steps."""
 import sys, re, json, pathlib, mimetypes, datetime; sys.stdout.reconfigure(encoding='utf-8')
 HELP = """The test data, in the order as added: first the show "Pond" with the videos "Seen one" (watched, 5 MB), "Half two" (started, 60 MB) and "Fresh three" (new, 20 MB), then the show "Alpha" with the videos "Fresh four" and "Fresh five" (new, 20 MB each). Each video is 10 minutes long.
+In Manage, the tab "Shows" has one row for each show, with only the sum of its sizes (Pond 85 MB, Alpha 40 MB). The size and the state of one video are only on the screen that ["manage show", "Pond"] opens.
 At first there is no video time limit, and no video time runs. To let it run: ["manage", "Settings"], ["tap", "15 minutes"], then ["play", "Fresh three"]. After that, ["wait", 840] leaves 1 minute.
 Each test starts with a new app at the home screen of the child, at 12:00. The steps:
 ["show", "Pond"]             go to the home screen and open a show, as the child does. After it, the screen has only the videos of this show.
