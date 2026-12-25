@@ -1,4 +1,4 @@
-import { readFeed, feedOf } from './feed.js';
+import { readFeed, feedOf, pbsShows } from './feed.js';
 import { drawArt, symbolFor, NAMES } from './art.js';
 
 const $ = id => document.getElementById(id);
@@ -27,6 +27,7 @@ const save = () => localStorage.setItem('settings', JSON.stringify(settings));
 let shows = [];
 let view = { name: 'home' };
 let downloads = [], poll = null, workNote = '';
+let pbsList = null, pbsLoading = false, pbsLoadAllowed = true;
 
 const readLibrary = () => { shows = JSON.parse(Host.library()).shows; };
 const color = show => BOATS[shows.indexOf(show) % BOATS.length];
@@ -38,6 +39,7 @@ const picture = v => v?.picture ? [el('img', { src: `/thumb/${v.id}?${v.picture}
 
 function go(name, extra = {}) {
   view = { name, ...extra };
+  pbsLoadAllowed = true;
   draw();
   $('view').scrollTop = 0;
 }
@@ -155,7 +157,7 @@ const PBS_SHOWS = [
   ...["Alma's Way", 'Carl the Collector', 'Count on June Bug', 'Curious George', 'Dinosaur Train', 'Elinor Wonders Why', 'Lyla in the Loop',
     'Odd Squad', 'Phoebe & Jay', "Rosie's Rules", 'Weather Hunters', 'Wild Kratts', 'Work It Out Wombats!'].map(name => ({ name })),
 ];
-const form = { search: '', feed: null, picked: new Set(), note: '', busy: '', pin: '' };
+const form = { search: '', find: '', feed: null, picked: new Set(), note: '', busy: '', pin: '', kind: 'episode' };
 const button = (textContent, onclick, quiet = false) => el('button', { className: quiet ? 'pill quiet' : 'pill', textContent, onclick });
 const input = (label, key, props = {}) => el('label', {}, label, el('input', { value: form[key], oninput: e => { form[key] = e.target.value; }, ...props }));
 const megabytes = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
@@ -231,7 +233,7 @@ const have = from => downloads.some(d => d.from === from && d.state !== 'failed'
 function startDownloads(feed, episodes) {
   const wanted = episodes.filter(e => !have(e.from));
   for (const { title, description, from } of wanted) Host.download(JSON.stringify({ show: feed.name, title, description, from }));
-  downloads = [...downloads, ...wanted.map(e => ({ id: '', from: e.from, title: e.title, state: 'running', done: 0, total: 0 }))];
+  downloads = [...downloads, ...wanted.map(e => ({ id: '', from: e.from, title: e.title, show: feed.name, state: 'waiting' }))];
   if (!settings.sources.some(s => s.url === feed.url)) { settings.sources.push({ name: feed.name, url: feed.url }); save(); }
   Host.updateDownloads();
   return wanted.length;
@@ -245,7 +247,7 @@ async function busy(text, run) {
   if (view.name === 'manage') redraw();
 }
 
-const openPodcast = show => busy(`Open ${show.name}…`, async () => { form.feed = await feedOf(show.directoryId); form.picked = new Set(); });
+const openPodcast = show => busy(`Open ${show.name}…`, async () => { form.feed = await feedOf(show.directoryId); form.picked = new Set(); form.kind = 'episode'; form.find = ''; });
 
 const getNew = () => {
   go('manage', { tab: 'download' });
@@ -255,8 +257,9 @@ const getNew = () => {
     for (const { name, url } of settings.sources) {
       try {
         const feed = await readFeed(url);
-        const known = feed.episodes.findIndex(e => have(e.from)); // everything above the newest one on the phone
-        count += startDownloads(feed, feed.episodes.slice(0, known < 0 ? LAST : known));
+        const episodes = feed.episodes.filter(e => e.kind !== 'clip');
+        const known = episodes.findIndex(e => have(e.from)); // everything above the newest one on the phone
+        count += startDownloads(feed, episodes.slice(0, known < 0 ? LAST : known));
       } catch { failed.push(name); }
     }
     throw new Error(`${plural(count, 'new episode')} started.${failed.length ? ` These feeds did not open: ${failed.join(', ')}.` : ''}`);
@@ -265,33 +268,55 @@ const getNew = () => {
 
 function feedList() {
   const { feed, picked } = form, open = feed.episodes.filter(e => !have(e.from));
+  const kinds = new Set(feed.episodes.map(e => e.kind));
+  const shown = feed.episodes.filter(e => kinds.size === 1 ? true : form.kind === 'clip' ? e.kind === 'clip' : e.kind !== 'clip');
+  const seg = kinds.has('clip') && kinds.size > 1 ? el('div', { className: 'seg' },
+    ...['episode', 'clip'].map(kind => el('button', { textContent: kind === 'episode' ? 'Episodes' : 'Clips', className: form.kind === kind ? 'on' : '', onclick: () => { form.kind = kind; redraw(); } }))) : null;
   const start = list => { const n = startDownloads(feed, list); form.picked = new Set(); form.note = `${plural(n, 'download')} started.`; redraw(); };
+  const rows = found => found.map(e => el('label', { className: 'pick' }, el('input', { type: 'checkbox', checked: picked.has(e.from), disabled: have(e.from), onchange: ev => {
+    if (ev.target.checked) picked.add(e.from); else picked.delete(e.from);
+    redraw();
+  } }), el('div', {}, e.title, el('small', { textContent: [have(e.from) ? 'Saved or in the list' : '', e.seconds ? `${Math.ceil(e.seconds / 60)} min` : '', e.expires ? `Until ${new Date(e.expires).toLocaleDateString()}` : '', e.date ? new Date(e.date).toLocaleDateString() : '', e.size ? megabytes(e.size) : '', e.description.slice(0, 110)].filter(Boolean).join('. ') }))))
+  ;
+  const list = el('div');
+  const filter = () => {
+    const found = shown.filter(e => e.title.toLowerCase().includes(form.find.trim().toLowerCase()));
+    list.replaceChildren(...(found.length ? rows(found) : [el('p', { textContent: 'No video has this name.' })]));
+  };
+  filter();
   return [el('h2', { textContent: feed.name, style: 'margin-top:18px' }),
     el('p', { textContent: `${feed.episodes.length} video episodes. ${feed.episodes.length - open.length} are saved or in the download list.` }),
-    el('div', { className: 'actions' }, button(`Last ${LAST}`, () => start(feed.episodes.slice(0, LAST))),
+    ...(seg ? [seg] : []),
+    el('label', {}, 'Find a video', el('input', { type: 'search', value: form.find, oninput: e => { form.find = e.target.value; filter(); } })),
+    el('div', { className: 'actions' }, button(`Last ${LAST}`, () => start(shown.slice(0, LAST))),
       button(picked.size ? `Download ${picked.size} selected` : 'Select episodes below', () => start(open.filter(e => picked.has(e.from))), true)),
-    ...feed.episodes.map(e => el('label', { className: 'pick' }, el('input', { type: 'checkbox', checked: picked.has(e.from), disabled: have(e.from), onchange: ev => {
-      if (ev.target.checked) picked.add(e.from); else picked.delete(e.from);
-      redraw();
-    } }), el('div', {}, e.title, el('small', { textContent: [have(e.from) ? 'Saved or in the list' : '', e.date ? new Date(e.date).toLocaleDateString() : '', e.size ? megabytes(e.size) : '', e.description.slice(0, 110)].filter(Boolean).join('. ') }))))];
+    list];
 }
 
-const showRow = show => line(show.name, show.directoryId ? 'Video podcast from Sesame Workshop, saved here' : 'Watch in the PBS KIDS Video app',
-  ...(show.directoryId ? [el('button', { className: 'get', textContent: 'Episodes', onclick: () => openPodcast(show) })] : []),
+const showRow = show => line(show.name, show.url ? 'Videos to save on this phone'
+  : show.directoryId ? 'Video podcast from Sesame Workshop, saved here' : 'Watch in the PBS KIDS Video app',
+  ...(show.url ? [el('button', { className: 'get', textContent: 'Episodes', onclick: () => busy(`Open ${show.name}…`, async () => { form.feed = await readFeed(show.url); form.picked = new Set(); form.kind = 'episode'; form.find = ''; }) })] : []),
+  ...(show.directoryId ? [el('button', { className: 'get', textContent: 'Podcast', onclick: () => openPodcast(show) })] : []),
   el('button', { className: 'get', textContent: 'Open app', onclick: () => Host.openPbsKids() }));
 
 function downloadTab() {
   if (form.feed) return [el('section', {}, button('Back to the shows', () => { form.feed = null; form.note = ''; redraw(); }, true),
     el('p', { className: 'note', textContent: form.busy || form.note }), ...feedList()), el('section', { id: 'downloads' }, ...downloadRows())];
+  if (pbsList === null && !pbsLoading && pbsLoadAllowed) {
+    pbsLoading = true;
+    pbsLoadAllowed = false;
+    pbsShows().then(list => { pbsList = list.map(s => { const match = PBS_SHOWS.find(p => p.name === s.name); return match && match.directoryId ? { ...s, directoryId: match.directoryId } : s; }); pbsLoading = false; form.note = ''; if (view.name === 'manage') redraw(); })
+      .catch(() => { pbsLoading = false; form.note = 'The PBS KIDS list did not open. Look at the internet connection.'; if (view.name === 'manage') redraw(); });
+  }
   const list = el('div');
   const filter = () => {
-    const found = PBS_SHOWS.filter(s => s.name.toLowerCase().includes(form.search.trim().toLowerCase()));
+    const found = (pbsList ?? PBS_SHOWS).filter(s => s.name.toLowerCase().includes(form.search.trim().toLowerCase()));
     list.replaceChildren(...(found.length ? found.map(showRow) : [el('p', { textContent: 'This list has no show with that name. The PBS KIDS Video app can have more shows.' })]));
   };
   filter();
   return [
     el('section', {}, el('h2', { textContent: 'PBS KIDS shows' }),
-      el('p', { textContent: 'PBS keeps its full episodes in its own free app. That app can save select episodes for offline use.' }),
+      el('p', { textContent: 'Open a show to save its episodes on this phone. PBS changes its list of episodes from time to time.' }),
       el('label', {}, 'Show name', el('input', { type: 'search', value: form.search, oninput: e => { form.search = e.target.value; filter(); } })),
       el('p', { className: 'note', textContent: form.busy || form.note }), list),
     el('section', { id: 'downloads' }, ...downloadRows()),
@@ -301,10 +326,14 @@ function downloadTab() {
   ];
 }
 
-const downloadRows = () => downloads.length ? [el('h2', { textContent: `Downloads (${downloads.length})` }), ...downloads.map(d => el('div', { className: 'line' },
-  el('div', {}, d.title, el('small', { textContent: d.state === 'failed' ? d.error
-    : `${d.state === 'paused' ? 'Wait for the network. ' : ''}${megabytes(d.done)}${d.total > 0 ? ` of ${megabytes(d.total)}` : ''}` }),
-    d.state === 'failed' ? '' : el('progress', { max: 1, ...(d.total > 0 ? { value: d.done / d.total } : {}) })),
+const downloadState = d => d.state === 'failed' ? d.error : d.state === 'waiting' ? 'Waiting'
+  : `${d.state === 'paused' ? 'Wait for the network. ' : ''}${megabytes(d.done)}${d.total > 0 ? ` of ${megabytes(d.total)}` : ''}${d.speed > 0 ? `, ${(d.speed / 1e6).toFixed(1)} MB/s` : ''}`;
+const downloadRows = () => downloads.length ? [el('h2', { textContent: `Downloads (${downloads.length})` }),
+  ...(downloads.length > 1 ? [el('div', { className: 'actions' }, button('Stop all', () => { downloads.forEach(d => d.id && Host.cancelDownload(d.id)); Host.updateDownloads(); }, true))] : []),
+  ...downloads.map(d => el('div', { className: 'line' },
+  el('div', {}, d.title, el('small', { textContent: `${d.show ? `${d.show}. ` : ''}${downloadState(d)}` }),
+    d.state === 'failed' || d.state === 'waiting' ? '' : el('progress', { max: 1, ...(d.total > 0 ? { value: d.done / d.total } : {}) })),
+  ...(d.state === 'failed' ? [el('button', { textContent: 'Try again', onclick: () => { Host.cancelDownload(d.id); Host.download(JSON.stringify({ show: d.show, title: d.title, description: d.description, from: d.from })); Host.updateDownloads(); } })] : []),
   el('button', { textContent: d.state === 'failed' ? 'Clear' : 'Stop', disabled: !d.id, onclick: () => { Host.cancelDownload(d.id); Host.updateDownloads(); } })))] : [];
 
 function settingsTab() {
