@@ -326,10 +326,13 @@ function downloadTab() {
   ];
 }
 
-const downloadRows = () => downloads.length ? [el('h2', { textContent: `Downloads (${downloads.length})` }), ...downloads.map(d => el('div', { className: 'line' },
-  el('div', {}, d.title, el('small', { textContent: d.state === 'failed' ? d.error
-    : `${d.state === 'paused' ? 'Wait for the network. ' : ''}${megabytes(d.done)}${d.total > 0 ? ` of ${megabytes(d.total)}` : ''}` }),
+const downloadRows = () => downloads.length ? [el('h2', { textContent: `Downloads (${downloads.length})` }),
+  ...(downloads.length > 1 ? [el('button', { textContent: 'Stop all', onclick: () => { downloads.forEach(d => d.id && Host.cancelDownload(d.id)); Host.updateDownloads(); } })] : []),
+  ...downloads.map(d => el('div', { className: 'line' },
+  el('div', {}, d.title, el('small', { textContent: `${d.show ? d.show + '. ' : ''}${d.state === 'failed' ? d.error
+    : `${d.state === 'paused' ? 'Wait for the network. ' : ''}${megabytes(d.done)}${d.total > 0 ? ` of ${megabytes(d.total)}` : ''}`}` }),
     d.state === 'failed' ? '' : el('progress', { max: 1, ...(d.total > 0 ? { value: d.done / d.total } : {}) })),
+  ...(d.state === 'failed' ? [el('button', { textContent: 'Try again', onclick: () => { Host.cancelDownload(d.id); Host.download(JSON.stringify({ show: d.show, title: d.title, description: d.description, from: d.from })); Host.updateDownloads(); } })] : []),
   el('button', { textContent: d.state === 'failed' ? 'Clear' : 'Stop', disabled: !d.id, onclick: () => { Host.cancelDownload(d.id); Host.updateDownloads(); } })))] : [];
 
 function settingsTab() {
