@@ -233,7 +233,7 @@ const have = from => downloads.some(d => d.from === from && d.state !== 'failed'
 function startDownloads(feed, episodes) {
   const wanted = episodes.filter(e => !have(e.from));
   for (const { title, description, from } of wanted) Host.download(JSON.stringify({ show: feed.name, title, description, from }));
-  downloads = [...downloads, ...wanted.map(e => ({ id: '', from: e.from, title: e.title, state: 'running', done: 0, total: 0 }))];
+  downloads = [...downloads, ...wanted.map(e => ({ id: '', from: e.from, title: e.title, show: feed.name, state: 'waiting' }))];
   if (!settings.sources.some(s => s.url === feed.url)) { settings.sources.push({ name: feed.name, url: feed.url }); save(); }
   Host.updateDownloads();
   return wanted.length;
@@ -326,12 +326,13 @@ function downloadTab() {
   ];
 }
 
+const downloadState = d => d.state === 'failed' ? d.error : d.state === 'waiting' ? 'Waiting'
+  : `${d.state === 'paused' ? 'Wait for the network. ' : ''}${megabytes(d.done)}${d.total > 0 ? ` of ${megabytes(d.total)}` : ''}${d.speed > 0 ? `, ${(d.speed / 1e6).toFixed(1)} MB/s` : ''}`;
 const downloadRows = () => downloads.length ? [el('h2', { textContent: `Downloads (${downloads.length})` }),
-  ...(downloads.length > 1 ? [el('button', { textContent: 'Stop all', onclick: () => { downloads.forEach(d => d.id && Host.cancelDownload(d.id)); Host.updateDownloads(); } })] : []),
+  ...(downloads.length > 1 ? [el('div', { className: 'actions' }, button('Stop all', () => { downloads.forEach(d => d.id && Host.cancelDownload(d.id)); Host.updateDownloads(); }, true))] : []),
   ...downloads.map(d => el('div', { className: 'line' },
-  el('div', {}, d.title, el('small', { textContent: `${d.show ? d.show + '. ' : ''}${d.state === 'failed' ? d.error
-    : `${d.state === 'paused' ? 'Wait for the network. ' : ''}${megabytes(d.done)}${d.total > 0 ? ` of ${megabytes(d.total)}` : ''}`}` }),
-    d.state === 'failed' ? '' : el('progress', { max: 1, ...(d.total > 0 ? { value: d.done / d.total } : {}) })),
+  el('div', {}, d.title, el('small', { textContent: `${d.show ? `${d.show}. ` : ''}${downloadState(d)}` }),
+    d.state === 'failed' || d.state === 'waiting' ? '' : el('progress', { max: 1, ...(d.total > 0 ? { value: d.done / d.total } : {}) })),
   ...(d.state === 'failed' ? [el('button', { textContent: 'Try again', onclick: () => { Host.cancelDownload(d.id); Host.download(JSON.stringify({ show: d.show, title: d.title, description: d.description, from: d.from })); Host.updateDownloads(); } })] : []),
   el('button', { textContent: d.state === 'failed' ? 'Clear' : 'Stop', disabled: !d.id, onclick: () => { Host.cancelDownload(d.id); Host.updateDownloads(); } })))] : [];
 
