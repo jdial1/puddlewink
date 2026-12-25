@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -27,6 +28,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -42,6 +44,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private WebView web;
     private Downloads downloads;
+    private TextToSpeech voice; // only the main thread uses these two
+    private String toSay;
     private volatile String insets = "0,0";
     private boolean askedToNotify; // one time for each start of the app
 
@@ -95,7 +99,34 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        say("");
+    }
+
+    /** Speaks the text for the games and stops the text before it. The voice of the phone starts with the first text. */
+    private void say(String text) {
+        toSay = text;
+        if (voice != null) {
+            speak();
+        } else if (!text.isEmpty()) {
+            voice = new TextToSpeech(this, status -> runOnUiThread(() -> {
+                if (status != TextToSpeech.SUCCESS || isDestroyed()) return;
+                voice.setLanguage(Locale.US);
+                voice.setSpeechRate(0.9f);
+                speak();
+            }));
+        }
+    }
+
+    private void speak() {
+        if (toSay.isEmpty()) voice.stop();
+        else voice.speak(toSay, TextToSpeech.QUEUE_FLUSH, null, "game");
+    }
+
+    @Override
     protected void onDestroy() {
+        if (voice != null) voice.shutdown();
         worker.shutdown();
         web.destroy();
         super.onDestroy();
@@ -250,6 +281,11 @@ public final class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface
+        public void say(String text) {
+            runOnUiThread(() -> MainActivity.this.say(text));
+        }
+
         /** Android asks the parent to confirm, then keeps the child in this app. */
         @JavascriptInterface
         public void pinScreen() {
@@ -296,7 +332,7 @@ public final class MainActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         c.setConnectTimeout(TIMEOUT_MS);
         c.setReadTimeout(TIMEOUT_MS);
-        c.setRequestProperty("User-Agent", "Puddlewink/1.12 (Android)");
+        c.setRequestProperty("User-Agent", "Puddlewink/1.13 (Android)");
         return c.getResponseCode() == 200 ? reply(200, "text/xml", c.getInputStream()) : reply(502, "text/plain", null);
     }
 
@@ -311,6 +347,7 @@ public final class MainActivity extends Activity {
         if (file.endsWith(".js")) return "text/javascript";
         if (file.endsWith(".css")) return "text/css";
         if (file.endsWith(".woff2")) return "font/woff2";
+        if (file.endsWith(".webp")) return "image/webp";
         return "text/plain";
     }
 }

@@ -46,6 +46,8 @@ foreach ($js in Get-ChildItem app\src\main\assets\www\*.js) {
 }
 Invoke-Step 'Test' 120 'python' @('tools\page_test.py')
 Get-Content "$logs\Test.txt"
+Invoke-Step 'Test the games' 240 'python' @('tools\games_test.py')
+Get-Content "$logs\Test-the-games.txt"
 Invoke-Step 'Lint and build' 900 "$PSScriptRoot\gradlew.bat" @('--no-daemon', '--console=plain', 'lintDebug', 'assembleDebug')
 Get-Content app\build\reports\lint-results-debug.txt -Tail 1
 $apk = Get-Item app\build\outputs\apk\debug\app-debug.apk
