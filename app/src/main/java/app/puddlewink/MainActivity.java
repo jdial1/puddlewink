@@ -296,7 +296,7 @@ public final class MainActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         c.setConnectTimeout(TIMEOUT_MS);
         c.setReadTimeout(TIMEOUT_MS);
-        c.setRequestProperty("User-Agent", "Puddlewink/1.11 (Android)");
+        c.setRequestProperty("User-Agent", "Puddlewink/1.12 (Android)");
         return c.getResponseCode() == 200 ? reply(200, "text/xml", c.getInputStream()) : reply(502, "text/plain", null);
     }
 

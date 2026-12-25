@@ -12,7 +12,7 @@ const SYMBOLS = {
 export const NAMES = Object.keys(SYMBOLS);
 
 // Shows get different symbols in order, unless the parent selected one.
-export const symbolFor = (show, index) => show.art ?? NAMES[index % NAMES.length];
+export const symbolFor = (show, index) => show.art || NAMES[index % NAMES.length];
 
 export function drawArt(name) {
   const t = document.createElement('template');
