@@ -1,9 +1,12 @@
 package app.puddlewink;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
@@ -33,17 +36,19 @@ public final class MainActivity extends Activity {
     private static final String PBS_APP = "org.pbskids.video";
     private static final int PICK_FOLDER = 1;
     private static final int PLAY = 2;
+    private static final int NOTIFY = 3;
     private static final int TIMEOUT_MS = 20000;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private WebView web;
     private Downloads downloads;
     private volatile String insets = "0,0";
+    private boolean askedToNotify; // one time for each start of the app
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        downloads = new Downloads(getApplicationContext());
+        downloads = Downloads.get(this);
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(255, 241, 208));
         web.getSettings().setJavaScriptEnabled(true);
@@ -76,6 +81,17 @@ public final class MainActivity extends Activity {
                 web.evaluateJavascript("window." + function + " && " + function + "(" + arguments + ")", null);
             }
         });
+    }
+
+    /** Downloads that wait continue when the app is on the screen. Android can refuse this in the background. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        try {
+            downloads.resume();
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Override
@@ -207,6 +223,11 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void download(String episode) throws JSONException {
             downloads.start(new JSONObject(episode));
+            if (Build.VERSION.SDK_INT >= 33 && !askedToNotify
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                askedToNotify = true;
+                runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFY));
+            }
         }
 
         @JavascriptInterface
@@ -222,7 +243,7 @@ public final class MainActivity extends Activity {
                 public void run() {
                     try {
                         call("downloadsChanged", downloads.update());
-                    } catch (JSONException | IOException e) {
+                    } catch (JSONException e) {
                         throw new IllegalStateException(e);
                     }
                 }
@@ -275,7 +296,7 @@ public final class MainActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         c.setConnectTimeout(TIMEOUT_MS);
         c.setReadTimeout(TIMEOUT_MS);
-        c.setRequestProperty("User-Agent", "Puddlewink/1.1 (Android)");
+        c.setRequestProperty("User-Agent", "Puddlewink/1.11 (Android)");
         return c.getResponseCode() == 200 ? reply(200, "text/xml", c.getInputStream()) : reply(502, "text/plain", null);
     }
 

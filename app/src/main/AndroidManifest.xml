@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries><package android:name="org.pbskids.video" /></queries>
     <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:theme="@style/AppTheme">
         <activity android:name="app.puddlewink.MainActivity" android:exported="true" android:launchMode="singleTop"
@@ -12,5 +16,6 @@
         </activity>
         <activity android:name="app.puddlewink.PlayerActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/PlayerTheme"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|uiMode" />
+        <service android:name="app.puddlewink.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

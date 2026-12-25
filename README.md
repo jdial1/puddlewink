@@ -4,6 +4,15 @@ An offline video player for young children. It plays files from folders and vide
 
 Open this folder in Android Studio, then run the `app` configuration. The first PIN is 2560.
 
+From the command line, `ship.ps1` does all steps: lint, test, build, commit, push, and send the app file to an Orca chat if that script is on the PC.
+
+```
+.\ship.ps1 -CheckOnly         lint, test and build only
+.\ship.ps1 "What changed"     all steps
+```
+
+It needs JDK 17 to 23, the Android SDK (platform 35), Node, and Python with Playwright.
+
 Font: Baloo 2, SIL Open Font License (`assets/www/font-license.txt`).
 
 This project is not affiliated with PBS or PBS KIDS.
