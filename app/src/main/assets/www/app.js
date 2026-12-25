@@ -1,4 +1,4 @@
-import { readFeed, feedOf } from './feed.js';
+import { readFeed, feedOf, pbsShows } from './feed.js';
 import { drawArt, symbolFor, NAMES } from './art.js';
 
 const $ = id => document.getElementById(id);
@@ -27,6 +27,7 @@ const save = () => localStorage.setItem('settings', JSON.stringify(settings));
 let shows = [];
 let view = { name: 'home' };
 let downloads = [], poll = null, workNote = '';
+let pbsList = null, pbsLoading = false;
 
 const readLibrary = () => { shows = JSON.parse(Host.library()).shows; };
 const color = show => BOATS[shows.indexOf(show) % BOATS.length];
@@ -276,22 +277,29 @@ function feedList() {
     } }), el('div', {}, e.title, el('small', { textContent: [have(e.from) ? 'Saved or in the list' : '', e.date ? new Date(e.date).toLocaleDateString() : '', e.size ? megabytes(e.size) : '', e.description.slice(0, 110)].filter(Boolean).join('. ') }))))];
 }
 
-const showRow = show => line(show.name, show.directoryId ? 'Video podcast from Sesame Workshop, saved here' : 'Watch in the PBS KIDS Video app',
-  ...(show.directoryId ? [el('button', { className: 'get', textContent: 'Episodes', onclick: () => openPodcast(show) })] : []),
+const showRow = show => line(show.name, show.url ? 'Videos to save on this phone'
+  : show.directoryId ? 'Video podcast from Sesame Workshop, saved here' : 'Watch in the PBS KIDS Video app',
+  ...(show.url ? [el('button', { className: 'get', textContent: 'Episodes', onclick: () => busy(`Open ${show.name}…`, async () => { form.feed = await readFeed(show.url); form.picked = new Set(); }) })] : []),
+  ...(show.directoryId ? [el('button', { className: 'get', textContent: 'Podcast', onclick: () => openPodcast(show) })] : []),
   el('button', { className: 'get', textContent: 'Open app', onclick: () => Host.openPbsKids() }));
 
 function downloadTab() {
   if (form.feed) return [el('section', {}, button('Back to the shows', () => { form.feed = null; form.note = ''; redraw(); }, true),
     el('p', { className: 'note', textContent: form.busy || form.note }), ...feedList()), el('section', { id: 'downloads' }, ...downloadRows())];
+  if (pbsList === null && !pbsLoading) {
+    pbsLoading = true;
+    pbsShows().then(list => { pbsList = list.map(s => { const match = PBS_SHOWS.find(p => p.name === s.name); return match && match.directoryId ? { ...s, directoryId: match.directoryId } : s; }); pbsLoading = false; redraw(); })
+      .catch(() => { pbsLoading = false; form.note = 'The PBS KIDS list did not open. Look at the internet connection.'; redraw(); });
+  }
   const list = el('div');
   const filter = () => {
-    const found = PBS_SHOWS.filter(s => s.name.toLowerCase().includes(form.search.trim().toLowerCase()));
+    const found = (pbsList ?? PBS_SHOWS).filter(s => s.name.toLowerCase().includes(form.search.trim().toLowerCase()));
     list.replaceChildren(...(found.length ? found.map(showRow) : [el('p', { textContent: 'This list has no show with that name. The PBS KIDS Video app can have more shows.' })]));
   };
   filter();
   return [
     el('section', {}, el('h2', { textContent: 'PBS KIDS shows' }),
-      el('p', { textContent: 'PBS keeps its full episodes in its own free app. That app can save select episodes for offline use.' }),
+      el('p', { textContent: 'Open a show to save its episodes on this phone. PBS changes its list of episodes from time to time.' }),
       el('label', {}, 'Show name', el('input', { type: 'search', value: form.search, oninput: e => { form.search = e.target.value; filter(); } })),
       el('p', { className: 'note', textContent: form.busy || form.note }), list),
     el('section', { id: 'downloads' }, ...downloadRows()),
