@@ -157,7 +157,7 @@ const PBS_SHOWS = [
   ...["Alma's Way", 'Carl the Collector', 'Count on June Bug', 'Curious George', 'Dinosaur Train', 'Elinor Wonders Why', 'Lyla in the Loop',
     'Odd Squad', 'Phoebe & Jay', "Rosie's Rules", 'Weather Hunters', 'Wild Kratts', 'Work It Out Wombats!'].map(name => ({ name })),
 ];
-const form = { search: '', feed: null, picked: new Set(), note: '', busy: '', pin: '', kind: 'episode' };
+const form = { search: '', find: '', feed: null, picked: new Set(), note: '', busy: '', pin: '', kind: 'episode' };
 const button = (textContent, onclick, quiet = false) => el('button', { className: quiet ? 'pill quiet' : 'pill', textContent, onclick });
 const input = (label, key, props = {}) => el('label', {}, label, el('input', { value: form[key], oninput: e => { form[key] = e.target.value; }, ...props }));
 const megabytes = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
@@ -247,7 +247,7 @@ async function busy(text, run) {
   if (view.name === 'manage') redraw();
 }
 
-const openPodcast = show => busy(`Open ${show.name}…`, async () => { form.feed = await feedOf(show.directoryId); form.picked = new Set(); form.kind = 'episode'; });
+const openPodcast = show => busy(`Open ${show.name}…`, async () => { form.feed = await feedOf(show.directoryId); form.picked = new Set(); form.kind = 'episode'; form.find = ''; });
 
 const getNew = () => {
   go('manage', { tab: 'download' });
@@ -268,25 +268,34 @@ const getNew = () => {
 
 function feedList() {
   const { feed, picked } = form, open = feed.episodes.filter(e => !have(e.from));
-  const shown = feed.episodes.filter(e => form.kind === 'clip' ? e.kind === 'clip' : e.kind !== 'clip');
   const kinds = new Set(feed.episodes.map(e => e.kind));
+  const shown = feed.episodes.filter(e => kinds.size === 1 ? true : form.kind === 'clip' ? e.kind === 'clip' : e.kind !== 'clip');
   const seg = kinds.has('clip') && kinds.size > 1 ? el('div', { className: 'seg' },
     ...['episode', 'clip'].map(kind => el('button', { textContent: kind === 'episode' ? 'Episodes' : 'Clips', className: form.kind === kind ? 'on' : '', onclick: () => { form.kind = kind; redraw(); } }))) : null;
   const start = list => { const n = startDownloads(feed, list); form.picked = new Set(); form.note = `${plural(n, 'download')} started.`; redraw(); };
+  const rows = found => found.map(e => el('label', { className: 'pick' }, el('input', { type: 'checkbox', checked: picked.has(e.from), disabled: have(e.from), onchange: ev => {
+    if (ev.target.checked) picked.add(e.from); else picked.delete(e.from);
+    redraw();
+  } }), el('div', {}, e.title, el('small', { textContent: [have(e.from) ? 'Saved or in the list' : '', e.seconds ? `${Math.ceil(e.seconds / 60)} min` : '', e.expires ? `Until ${new Date(e.expires).toLocaleDateString()}` : '', e.date ? new Date(e.date).toLocaleDateString() : '', e.size ? megabytes(e.size) : '', e.description.slice(0, 110)].filter(Boolean).join('. ') }))))
+  ;
+  const list = el('div');
+  const filter = () => {
+    const found = shown.filter(e => e.title.toLowerCase().includes(form.find.trim().toLowerCase()));
+    list.replaceChildren(...(found.length ? rows(found) : [el('p', { textContent: 'No video has this name.' })]));
+  };
+  filter();
   return [el('h2', { textContent: feed.name, style: 'margin-top:18px' }),
     el('p', { textContent: `${feed.episodes.length} video episodes. ${feed.episodes.length - open.length} are saved or in the download list.` }),
     ...(seg ? [seg] : []),
+    el('label', {}, 'Find a video', el('input', { type: 'search', value: form.find, oninput: e => { form.find = e.target.value; filter(); } })),
     el('div', { className: 'actions' }, button(`Last ${LAST}`, () => start(shown.slice(0, LAST))),
       button(picked.size ? `Download ${picked.size} selected` : 'Select episodes below', () => start(open.filter(e => picked.has(e.from))), true)),
-    ...shown.map(e => el('label', { className: 'pick' }, el('input', { type: 'checkbox', checked: picked.has(e.from), disabled: have(e.from), onchange: ev => {
-      if (ev.target.checked) picked.add(e.from); else picked.delete(e.from);
-      redraw();
-    } }), el('div', {}, e.title, el('small', { textContent: [have(e.from) ? 'Saved or in the list' : '', e.seconds ? `${Math.ceil(e.seconds / 60)} min` : '', e.expires ? `Until ${new Date(e.expires).toLocaleDateString()}` : '', e.date ? new Date(e.date).toLocaleDateString() : '', e.size ? megabytes(e.size) : '', e.description.slice(0, 110)].filter(Boolean).join('. ') }))))];
+    list];
 }
 
 const showRow = show => line(show.name, show.url ? 'Videos to save on this phone'
   : show.directoryId ? 'Video podcast from Sesame Workshop, saved here' : 'Watch in the PBS KIDS Video app',
-  ...(show.url ? [el('button', { className: 'get', textContent: 'Episodes', onclick: () => busy(`Open ${show.name}…`, async () => { form.feed = await readFeed(show.url); form.picked = new Set(); form.kind = 'episode'; }) })] : []),
+  ...(show.url ? [el('button', { className: 'get', textContent: 'Episodes', onclick: () => busy(`Open ${show.name}…`, async () => { form.feed = await readFeed(show.url); form.picked = new Set(); form.kind = 'episode'; form.find = ''; }) })] : []),
   ...(show.directoryId ? [el('button', { className: 'get', textContent: 'Podcast', onclick: () => openPodcast(show) })] : []),
   el('button', { className: 'get', textContent: 'Open app', onclick: () => Host.openPbsKids() }));
 
