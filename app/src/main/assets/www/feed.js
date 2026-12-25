@@ -42,8 +42,9 @@ export async function feedOf(directoryId) {
 export async function pbsShows() {
   const home = JSON.parse(await get('https://content.services.pbskids.org/v2/kidspbsorg/home/'));
   const seen = new Set();
-  const shows = ['kids-programs-tier-1', 'kids-programs-tier-2', 'kids-programs-tier-3']
+  const shows = ['kids-programs-tier-1', 'kids-programs-tier-2', 'kids-programs-tier-3', 'kids-show-spotlight']
     .flatMap(tier => home.collections[tier]?.content ?? [])
+    .filter(({ URI }) => URI.includes('/programs/'))
     .map(({ title, URI }) => ({ name: title, url: secure(URI).replace('content.services.pbs.org', 'content.services.pbskids.org') }))
     .filter(({ url }) => !seen.has(url) && seen.add(url))
     .sort((a, b) => a.name.localeCompare(b.name));
