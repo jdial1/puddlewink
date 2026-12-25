@@ -1,13 +1,9 @@
 import { readFeed, feedOf, pbsShows } from './feed.js';
 import { drawArt, symbolFor, NAMES } from './art.js';
+import { el } from './dom.js';
+import { GAMES, cover } from './games.js';
 
 const $ = id => document.getElementById(id);
-const el = (tag, props = {}, ...children) => {
-  const { style, ...rest } = props, n = Object.assign(document.createElement(tag), rest);
-  if (style) n.style.cssText = style;
-  n.append(...children);
-  return n;
-};
 const ICONS = {
   play: 'M8 5v14l11-7z', back: 'M15 4l3 3-5 5 5 5-3 3-8-8z',
   lock: 'M7 10V7.500a5 5 0 0 1 10 0V10h1.500v11h-13V10zm2.500 0h5V7.500a2.500 2.500 0 0 0-5 0z',
@@ -22,7 +18,7 @@ const BOATS = ['#c8452a', '#7a4a86', '#2f7a4d', '#a8641a', '#355f9e', '#a33a5e']
 const MINUTE = 60000, WATCHED = 0.95;
 
 // ---------- State ----------
-const settings = { limit: 0, deadline: 0, pin: '2560', sources: [], pbsBoat: true, ...JSON.parse(localStorage.getItem('settings') ?? '{}') };
+const settings = { limit: 0, deadline: 0, pin: '2560', sources: [], pbsBoat: true, games: true, ...JSON.parse(localStorage.getItem('settings') ?? '{}') };
 const save = () => localStorage.setItem('settings', JSON.stringify(settings));
 let shows = [];
 let view = { name: 'home' };
@@ -38,6 +34,7 @@ const asleep = () => settings.deadline > 0 && Date.now() >= settings.deadline;
 const picture = v => v?.picture ? [el('img', { src: `/thumb/${v.id}?${v.picture}`, alt: '', draggable: false })] : [];
 
 function go(name, extra = {}) {
+  if (view.name === 'game') Host.say(''); // stop the voice
   view = { name, ...extra };
   pbsLoadAllowed = true;
   draw();
@@ -48,8 +45,9 @@ const isManage = () => view.name.startsWith('manage');
 
 function draw() {
   const name = asleep() && !isManage() ? 'sleep' : view.name;
-  document.body.className = name === 'sleep' ? 'night' : isManage() ? 'parent' : '';
-  $('view').replaceChildren(...{ home, show, sleep, manage, manageShow }[name]());
+  document.body.className = name === 'sleep' ? 'night' : isManage() ? 'parent' : name === 'game' ? 'game' : '';
+  $('view').replaceChildren(...{ home, show, games, game, sleep, manage, manageShow }[name]());
+  if (name === 'game') GAMES.find(g => g.id === view.id).start(document.querySelector('.board'));
   clearInterval(poll);
   if (isManage()) poll = setInterval(() => Host.updateDownloads(), 2000);
 }
@@ -90,10 +88,13 @@ function boatArt(s) {
 const pbsBoat = () => el('button', { className: 'boat', style: '--boat:#2b6f78', ariaLabel: 'Open the PBS KIDS Video app', onclick: () => Host.openPbsKids() },
   el('div', { className: 'sail' }, drawArt('kite')), el('div', { className: 'hull' }, el('span', { textContent: 'PBS KIDS app' })));
 
+const gamesBoat = () => el('button', { className: 'boat', style: '--boat:#355f9e', ariaLabel: 'Games', onclick: () => go('games') },
+  el('div', { className: 'sail', style: '--boat:#cfe9e6' }, cover(['balloon', 'dog', 'star'])), el('div', { className: 'hull' }, el('span', { textContent: 'Games' })));
+
 function home() {
   const full = shows.filter(s => s.videos.length);
-  const bar = el('div', { className: 'bar' }, el('h1', { textContent: full.length ? 'Pick a boat' : 'Puddlewink' }), parentButton());
-  if (!full.length && !settings.pbsBoat) {
+  const bar = el('div', { className: 'bar' }, el('h1', { textContent: full.length || settings.games ? 'Pick a boat' : 'Puddlewink' }), parentButton());
+  if (!full.length && !settings.pbsBoat && !settings.games) {
     return [bar, el('div', { className: 'empty' }, el('p', { textContent: 'The pond is empty. Ask a grown-up to add some shows.' }),
       el('button', { className: 'pill', textContent: 'I am a grown-up', onclick: () => gate(() => go('manage')) }))];
   }
@@ -105,7 +106,7 @@ function home() {
       return el('button', { className: 'boat', style: `--boat:${color(s)}`, ariaLabel: fresh ? `${s.name}, ${fresh} new` : s.name, onclick: () => go('show', { id: s.id }) },
         el('div', { className: 'sail' }, boatArt(s), fresh ? el('span', { className: 'tag new', textContent: `${fresh} new` }) : ''),
         el('div', { className: 'hull' }, el('span', { textContent: s.name })));
-    }), ...(settings.pbsBoat ? [pbsBoat()] : []))];
+    }), ...(settings.games ? [gamesBoat()] : []), ...(settings.pbsBoat ? [pbsBoat()] : []))];
 }
 
 function show() {
@@ -119,11 +120,25 @@ function show() {
   ];
 }
 
+const backTo = (name, label) => el('button', { className: 'round', ariaLabel: label, onclick: () => go(name) }, icon('back'));
+
+function games() {
+  const group = age => el('div', { className: 'menu' }, ...GAMES.filter(g => g.age === age).map(g =>
+    el('button', { onclick: () => { startClock(); go('game', { id: g.id }); } }, cover(g.cover), g.name)));
+  return [el('div', { className: 'bar' }, backTo('home', 'Back'), el('h1', { textContent: 'Games' })),
+    el('h2', { textContent: 'Age 2 and up' }), group(2), el('h2', { textContent: 'Age 4 and up' }), group(4)];
+}
+
+const game = () => [el('div', { className: 'bar' }, backTo('games', 'Back to the games'), el('h1', { textContent: GAMES.find(g => g.id === view.id).name })), el('div', { className: 'board' })];
+
+function startClock() {
+  if (!settings.limit || settings.deadline) return;
+  settings.deadline = Date.now() + settings.limit * MINUTE;
+  save();
+}
+
 function play(queue) {
-  if (settings.limit && !settings.deadline) {
-    settings.deadline = Date.now() + settings.limit * MINUTE;
-    save();
-  }
+  startClock();
   Host.play(JSON.stringify(queue.map(v => v.id)), String(settings.deadline));
 }
 
@@ -353,10 +368,13 @@ function settingsTab() {
   const minutes = settings.deadline ? Math.ceil((settings.deadline - Date.now()) / MINUTE) : 0;
   return [
     el('section', {}, el('h2', { textContent: 'Video time' }),
-      el('p', { textContent: !settings.limit ? 'There is no limit.' : !settings.deadline ? 'The time starts with the next video.' : minutes > 0 ? `${minutes} minutes are left.` : 'The time is over.' }),
+      el('p', { textContent: !settings.limit ? 'There is no limit.' : !settings.deadline ? 'The time starts with the next video or game.' : minutes > 0 ? `${minutes} minutes are left.` : 'The time is over.' }),
       el('div', { className: 'seg' }, ...[[0, 'Off'], [15, '15'], [30, '30'], [45, '45'], [60, '60'], [90, '90']].map(([m, text]) =>
         el('button', { textContent: text, ariaLabel: m ? `${m} minutes` : 'Off', className: m === settings.limit ? 'on' : '', onclick: () => { settings.limit = m; settings.deadline = 0; save(); redraw(); } }))),
       settings.deadline ? el('div', { className: 'actions' }, button('Start the time again', () => { settings.deadline = 0; save(); redraw(); }, true)) : ''),
+    el('section', {}, el('h2', { textContent: 'Games' }),
+      el('label', { className: 'pick' }, el('input', { type: 'checkbox', checked: settings.games, onchange: e => { settings.games = e.target.checked; save(); } }),
+        el('div', {}, 'Show the boat with the games', el('small', { textContent: 'Game time counts in the video time.' })))),
     el('section', {}, el('h2', { textContent: 'Keep my child in this app' }),
       el('p', { textContent: 'Android pins the app to the screen. To leave, hold Back and Overview, or swipe up and hold.' }),
       el('div', { className: 'actions' }, button('Pin the app', () => { go('home'); Host.pinScreen(); }, true))),
@@ -370,6 +388,7 @@ function settingsTab() {
 }
 
 function redraw() {
+  if (view.name === 'game' && !asleep()) return; // do not start the game again
   const at = $('view').scrollTop, open = [...document.querySelectorAll('details')].map(d => d.open), focus = document.activeElement?.closest?.('input, textarea') ? [...document.querySelectorAll('input, textarea')].indexOf(document.activeElement) : -1;
   draw();
   document.querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
@@ -399,6 +418,7 @@ window.setInsets = (top, bottom) => {
 window.onBack = () => {
   if (!$('gate').hidden) { closeGate(); return true; }
   if (view.name === 'manageShow') { go('manage'); return true; }
+  if (view.name === 'game') { go('games'); return true; }
   if (view.name !== 'home') { go('home'); return true; }
   return false;
 };

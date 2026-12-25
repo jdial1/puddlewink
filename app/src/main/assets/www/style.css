@@ -106,3 +106,45 @@ body.parent { background: #f6f3ea; }
 progress { width: 100%; height: 10px; accent-color: var(--coral); }
 @media (orientation: landscape) and (max-height: 480px) { .bar { margin-bottom: 4px; } .card { padding: 14px 20px; } .dots { margin: 8px 0; } .keys button { min-height: 42px; } .keys { grid-template-columns: repeat(6, 1fr); } .card { width: min(100%, 540px); } }
 #downloads:empty { display: none; }
+
+/* Games. The sizes follow the board, so each game fits a phone and a tablet in both directions. */
+.cover { display: flex; align-items: center; justify-content: center; gap: 4%; width: 100%; height: 100%; padding: 6%; }
+.cover img { flex: 0 1 auto; min-width: 0; max-height: 100%; aspect-ratio: 1; object-fit: contain; }
+.dark { filter: brightness(0); opacity: .75; }
+.menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 200px), 1fr)); gap: 16px; max-width: 1150px; margin: 0 auto 24px; }
+.menu button { padding: 8px 8px 12px; border-radius: 26px; background: var(--card); font-weight: 800; font-size: 19px; line-height: 1.1; }
+.menu .cover { height: auto; aspect-ratio: 16 / 11; margin-bottom: 8px; border-radius: 19px; background: #cfe9e6; }
+body.game .sun { display: none; }
+body.game #view { display: flex; flex-direction: column; overflow: hidden; touch-action: manipulation; }
+.board { position: relative; flex: 1; min-height: 0; container-type: size; }
+.board img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.tile { padding: 2.5cqmin; border-radius: 24%; background: var(--card); aspect-ratio: 1; }
+.six, .four, .cards { display: grid; place-content: center; gap: 3cqmin; height: 100%; --size: min(45cqw, 30cqh); grid-template-columns: repeat(2, var(--size)); }
+.four { --size: min(46cqw, 46cqh); }
+.cards { --size: min(46cqw, 46cqh); } .cards.of6 { --size: min(46cqw, 30cqh); } .cards.of8 { --size: min(46cqw, 22cqh); }
+.cards.of12 { --size: min(30cqw, 22cqh); grid-template-columns: repeat(3, var(--size)); }
+@container (orientation: landscape) {
+  .six, .cards.of6 { --size: min(30cqw, 46cqh); grid-template-columns: repeat(3, var(--size)); }
+  .cards.of8 { --size: min(22cqw, 46cqh); grid-template-columns: repeat(4, var(--size)); }
+  .cards.of12 { --size: min(22cqw, 30cqh); grid-template-columns: repeat(4, var(--size)); }
+}
+.closed { background: var(--coral) url(games/star.webp) center / 46% no-repeat; } .closed img { visibility: hidden; }
+.ask { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 3cqmin; height: 100%; }
+.big { width: min(80cqw, 54cqh); height: min(80cqw, 54cqh); }
+.row { display: flex; justify-content: center; gap: 3cqmin; } .row .tile { width: min(30cqw, 34cqh); } .row .tile:nth-child(4):last-child, .row .tile:has(~ .tile:nth-child(4)) { width: min(22cqw, 34cqh); }
+.number { font-weight: 800; font-size: min(17cqw, 20cqh); line-height: 1; }
+.pile { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2cqmin; width: min(96cqw, 130cqh); }
+.item { position: relative; width: min(29cqw, 26cqh); aspect-ratio: 1; } .many .item { width: min(22cqw, 18cqh); }
+.item b { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; min-width: 38px; height: 38px; border-radius: 19px; background: var(--deep); color: #fff; font-weight: 800; font-size: 24px; }
+.line-up { display: flex; align-items: center; justify-content: center; gap: 1.5cqw; padding: 3cqmin; border-radius: 28px; background: var(--card); } .line-up > * { width: min(13.5cqw, 34cqh) !important; height: min(13.5cqw, 34cqh) !important; }
+.gap { display: grid; place-items: center; border-radius: 26%; background: #cfe9e6; font-weight: 800; font-size: min(10cqw, 24cqh); line-height: 1; }
+.balloon { position: absolute; top: 100%; width: min(30cqw, 46cqh); height: min(30cqw, 46cqh); animation: rise 8s linear both; }
+.balloon.popped { animation: pop .6s ease-out both !important; pointer-events: none; }
+.eaten img { transition: transform .5s ease-in; } .eaten { position: relative; z-index: 2; }
+.cheer { position: absolute; inset: 0; display: grid; place-items: center; z-index: 3; } .cheer img { width: 70cqmin; height: 70cqmin; animation: hop .7s ease-out 2; }
+.hop { animation: hop .6s ease-out; } .shake { animation: shake .45s; }
+@keyframes rise { to { transform: translateY(calc(-100cqh - 100%)); } }
+@keyframes pop { from { transform: scale(.7); } to { transform: scale(1.5); opacity: 0; } }
+@keyframes hop { 30% { transform: scale(1.13) rotate(-3deg); } 60% { transform: scale(.96) rotate(3deg); } }
+@keyframes shake { 25%, 75% { transform: translateX(-7px); } 50% { transform: translateX(7px); } }
+@media (prefers-reduced-motion: reduce) { .balloon { animation: none; top: var(--rest); } .hop, .shake, .cheer img { animation: none; } }

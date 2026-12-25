@@ -13,6 +13,10 @@ From the command line, `ship.ps1` does all steps: lint, test, build, commit, pus
 
 It needs JDK 17 to 23, the Android SDK (platform 35), Node, and Python with Playwright.
 
+The app has eight small games: four for age 2 and up, and four for age 4 and up. They work offline and use the voice of the phone.
+
+Pictures in the games: Noto Emoji by Google (`assets/www/games/license.txt`).
+
 Font: Baloo 2, SIL Open Font License (`assets/www/font-license.txt`).
 
 This project is not affiliated with PBS or PBS KIDS.
