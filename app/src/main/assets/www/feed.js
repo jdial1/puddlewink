@@ -27,11 +27,40 @@ export function parseFeed(text, url) {
   return { name: child(channel, 'title')?.textContent.trim() || 'Videos', url, episodes };
 }
 
-export const readFeed = async url => parseFeed(await get(url), url);
+export const readFeed = async url => url.startsWith('https://content.services.pbskids.org/')
+  ? pbsShow(await get(url), url)
+  : parseFeed(await get(url), url);
 
 // The public podcast directory gives the current feed address that the publisher offers.
 export async function feedOf(directoryId) {
   const [show] = JSON.parse(await get(`https://itunes.apple.com/lookup?id=${directoryId}`)).results;
   if (!show?.feedUrl) throw new Error('The directory does not list this show now.');
   return readFeed(secure(show.feedUrl));
+}
+
+// The PBS KIDS home page lists the shows in three tiers. Each show gets one entry, sorted by name.
+export async function pbsShows() {
+  const home = JSON.parse(await get('https://content.services.pbskids.org/v2/kidspbsorg/home/'));
+  const seen = new Set();
+  const shows = ['kids-programs-tier-1', 'kids-programs-tier-2', 'kids-programs-tier-3']
+    .flatMap(tier => home.collections[tier]?.content ?? [])
+    .map(({ title, URI }) => ({ name: title, url: secure(URI).replace('content.services.pbs.org', 'content.services.pbskids.org') }))
+    .filter(({ url }) => !seen.has(url) && seen.add(url))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return shows;
+}
+
+// A PBS KIDS show page is JSON, not XML. Only videos that have an mp4 file can be saved.
+function pbsShow(text, url) {
+  const json = JSON.parse(text);
+  const episodes = ['episodes', 'clips'].flatMap(kind =>
+    (json.collections?.[kind]?.content ?? [])
+      .filter(video => video.mp4)
+      .map(video => ({
+        title: video.title || 'Video', from: secure(video.mp4),
+        description: video.description ?? '', date: Date.parse(video.encore_date) || 0, size: 0,
+        kind: kind === 'episodes' ? 'episode' : 'clip', seconds: video.duration ?? 0, expires: Date.parse(video.expire_date) || 0,
+      }))).sort((a, b) => b.date - a.date);
+  if (!episodes.length) throw new Error('This show has no files to save. Watch it in the PBS KIDS Video app.');
+  return { name: json.object?.title || 'Videos', url, episodes };
 }
