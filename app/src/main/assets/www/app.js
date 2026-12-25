@@ -27,7 +27,7 @@ const save = () => localStorage.setItem('settings', JSON.stringify(settings));
 let shows = [];
 let view = { name: 'home' };
 let downloads = [], poll = null, workNote = '';
-let pbsList = null, pbsLoading = false;
+let pbsList = null, pbsLoading = false, pbsLoadAllowed = true;
 
 const readLibrary = () => { shows = JSON.parse(Host.library()).shows; };
 const color = show => BOATS[shows.indexOf(show) % BOATS.length];
@@ -39,6 +39,7 @@ const picture = v => v?.picture ? [el('img', { src: `/thumb/${v.id}?${v.picture}
 
 function go(name, extra = {}) {
   view = { name, ...extra };
+  pbsLoadAllowed = true;
   draw();
   $('view').scrollTop = 0;
 }
@@ -286,10 +287,11 @@ const showRow = show => line(show.name, show.url ? 'Videos to save on this phone
 function downloadTab() {
   if (form.feed) return [el('section', {}, button('Back to the shows', () => { form.feed = null; form.note = ''; redraw(); }, true),
     el('p', { className: 'note', textContent: form.busy || form.note }), ...feedList()), el('section', { id: 'downloads' }, ...downloadRows())];
-  if (pbsList === null && !pbsLoading) {
+  if (pbsList === null && !pbsLoading && pbsLoadAllowed) {
     pbsLoading = true;
-    pbsShows().then(list => { pbsList = list.map(s => { const match = PBS_SHOWS.find(p => p.name === s.name); return match && match.directoryId ? { ...s, directoryId: match.directoryId } : s; }); pbsLoading = false; redraw(); })
-      .catch(() => { pbsLoading = false; form.note = 'The PBS KIDS list did not open. Look at the internet connection.'; redraw(); });
+    pbsLoadAllowed = false;
+    pbsShows().then(list => { pbsList = list.map(s => { const match = PBS_SHOWS.find(p => p.name === s.name); return match && match.directoryId ? { ...s, directoryId: match.directoryId } : s; }); pbsLoading = false; form.note = ''; if (view.name === 'manage') redraw(); })
+      .catch(() => { pbsLoading = false; form.note = 'The PBS KIDS list did not open. Look at the internet connection.'; if (view.name === 'manage') redraw(); });
   }
   const list = el('div');
   const filter = () => {
